@@ -1,11 +1,10 @@
-/*
- * Автор: Воропаева Дарья, группа бИД-261
- * Назначение: табулирование функций, построение графика,
- * сортировка и вставка элементов в таблицу значений.
- */
+// Автор: Воропаева Дарья Олеговна, группа бИД-261
+//
+// Программа выполняет расчёт значений функций Y(x) и V(x) в точке,
+// табулирование на промежутке, построение текстового графика,
+// сортировку таблицы значений и вставку двух элементов относительно максимума.
 
 #define _CRT_SECURE_NO_WARNINGS
-
 #include <stdio.h>
 #include <math.h>
 #include <stdlib.h>
@@ -16,585 +15,409 @@
 #define GRAPH_WIDTH 60
 #define MAX_POINTS 500
 #define TEN_POINTS 10
-#define INSERT_EXTRA 2
-#define Y_OFFSET 4.0
-#define V_BOUND 1.0
-#define ROUND_ADD 0.5
-#define RAND_SCALE 32767.0
-#define STATUS_OK 0
-#define STATUS_UNDEF 1
-#define STATUS_OVF 2
-#define MENU_Y 1
-#define MENU_V 2
-#define ACT_PT 1
-#define ACT_TBL 2
-#define ACT_GR 3
-#define ACT_ARR 4
-#define ACT_TEN 5
-#define ACT_RND 6
-#define ACT_SRT 7
-#define ACT_INS 8
 
 typedef double (*math_func)(double);
 
 typedef struct {
-	double x;      /* значение аргумента */
-	double y;      /* значение функции */
-	int status;    /* статус: 0 - норма, 1 - не определена, 2 - переполнение */
+    double x;      // значение аргумента
+    double y;      // значение функции
+    int status;    // статус расчёта: 0 - норма, 1 - вне ОДЗ, 2 - переполнение
 } point_t;
 
 double func_y(double x);
 double func_v(double x);
 int calc_func(math_func pf, double x, double* presult);
-int table_func(math_func pf, double xmin, double xmax, double dx, point_t* parr, int max_n);
 void sort_func(point_t* parr, int n, char c);
-void insert_at(point_t* parr, int* pn, point_t before, point_t after);
-void print_graph(math_func pf, const char* pname, double xmin, double xmax, double dx, int type);
+int insert_at(point_t* parr, int n, point_t before, point_t after);
+void print_table(point_t* parr, int n, char* pname);
+void print_graph(point_t* parr, int n, char* pname);
 
-/*
- * Управляет диалогом с пользователем, организует ввод данных,
- * выбор функции и режима работы (расчёт, таблица, график, сортировка, вставка).
- * Возвращает 0 при успешном завершении программы.
- */
-int main(void) {
-	int choice, action, type;                /* пункты меню и тип промежутка */
-	int i, k, n, m, nn, total, first_idx, last_idx; /* счётчики, размеры и индексы */
-	int n_to_print, need_print, cnt_def, cnt_ovf, st, ch; /* печать, статусы и буфер */
-	double xmin, xmax, dx, x, y, ylo, yhi, steps; /* границы, шаг, значения и шаги */
-	math_func pf;                            /* указатель на выбранную функцию */
-	const char* pname;                       /* строковое имя функции */
-	point_t* ppts, * psorted, before, after;  /* динамические массивы и вставки */
-	point_t* ptable;                         /* указатель на таблицу для вывода */
-	char sort_c;                             /* направление сортировки ('a'/'d') */
+// Организует диалог с пользователем, ввод параметров
+// выделение памяти и вызов функций расчёта, сортировки и вставки
+// Возвращает 0 при штатном завершении работы программы
+int main() {
+    int choice, action, type;      // пункты меню и тип промежутка
+    int i, n, count, first, last;  // счётчик, размеры массива и границы индексов
+    int res, st;                   // результат scanf и статус вычисления
+    double xmin, xmax, dx, x, y;   // границы промежутка, шаг, аргумент и значение
+    math_func pf;                  // указатель на выбранную функцию
+    char* pname;                   // строковое имя выбранной функции
+    point_t* pts;                  // динамический массив точек таблицы
+    point_t before, after;         // точки для вставки до и после максимума
+    char sort_c;                   // направление сортировки ('a' или 'd')
 
-	system("chcp 1251");
-	srand((unsigned)time(0));
-	printf("Программа: табулирование, график, сортировка, вставка.\n");
-	printf("Выполнила: Воропаева Дарья, группа бИД-261.\n");
+    system("chcp 1251 > nul");
+    srand((unsigned)time(NULL));
 
-	do {
-		need_print = 0;
-		n_to_print = 0;
-		ppts = 0;
-		psorted = 0;
-		ptable = 0;
+    printf("Программа: табулирование, график, сортировка и вставка.\n");
+    printf("Выполнила: Воропаева Дарья, группа бИД-261.\n");
+    printf("Указывать дробные числа через точку, например: 0.5\n");
 
-		printf("\n1 - Y(x) = ln(x^2) - x + 4\n");
-		printf("2 - V(x) - кусочная функция\n");
-		printf("0 - выход\nВаш выбор: ");
-		if (scanf("%d", &choice) != 1) {
-			while ((ch = getchar()) != '\n');
-			printf("Ошибка: нужно ввести число.\n");
-			choice = -1;
-			continue;
-		}
-		while ((ch = getchar()) != '\n');
+    while (1) {
+        // Выбор исследуемой функции
+        printf("\n1 - Y(x) = ln(x^2) - x + 4\n");
+        printf("2 - V(x) = { |x|,    если |x| > 1;\n");
+        printf("           { 1 + x,  если x <= -1;\n");
+        printf("           { sin(x), иначе (-1 < x <= 1)\n");
+        printf("0 - выход\nВаш выбор: ");
 
-		if (choice == 0) {
-			printf("Работа программы завершена.\n");
-			break;
-		}
-		if (choice != MENU_Y && choice != MENU_V) {
-			printf("Нет такого пункта меню.\n");
-			continue;
-		}
+        res = scanf("%d", &choice);
+        if (res != 1 || choice == 0)
+            break;
+        if (choice != 1 && choice != 2) {
+            printf("Неверный выбор.\n");
+            continue;
+        }
 
-		pf = (choice == MENU_Y) ? func_y : func_v;
-		pname = (choice == MENU_Y) ? "Y(x)" : "V(x)";
+        pf = (choice == 1) ? func_y : func_v;
+        pname = (choice == 1) ? "Y(x)" : "V(x)";
 
-		printf("\n1 - значение в точке\n2 - таблица\n3 - график\n");
-		printf("4 - набор введённых аргументов\n5 - десять значений\n");
-		printf("6 - N случайных аргументов\n7 - ПЗ2: сортировка\n");
-		printf("8 - вставить два элемента\nВаш выбор: ");
-		if (scanf("%d", &action) != 1 || action < ACT_PT || action > ACT_INS) {
-			while ((ch = getchar()) != '\n');
-			printf("Ошибка: выберите пункт от 1 до 8.\n");
-			continue;
-		}
-		while ((ch = getchar()) != '\n');
+        // Выбор режима работы программы
+        printf("\n1 - значение в точке\n");
+        printf("2 - таблица значений\n");
+        printf("3 - график функции\n");
+        printf("4 - набор введённых аргументов\n");
+        printf("5 - десять значений\n");
+        printf("6 - N случайных аргументов\n");
+        printf("7 - сортировка таблицы\n");
+        printf("8 - вставка двух элементов около максимума\n");
+        printf("Ваш выбор: ");
 
-		if (action == ACT_TBL || action == ACT_GR ||
-			action == ACT_SRT || action == ACT_INS) {
-			type = 1;
-			if (action == ACT_TBL || action == ACT_GR) {
-				printf("Тип промежутка (1: [a;b], 2: (a;b), 3: [a;b), 4: (a;b]): ");
-				if (scanf("%d", &type) != 1 || type < 1 || type > 4) {
-					while ((ch = getchar()) != '\n');
-					printf("Нет такого типа промежутка.\n");
-					continue;
-				}
-				while ((ch = getchar()) != '\n');
-			}
-			printf("Введите xmin, xmax и dx: ");
-			if (scanf("%lf %lf %lf", &xmin, &xmax, &dx) != 3 ||
-				dx <= 0.0 || xmin > xmax ||
-				((action == ACT_SRT || action == ACT_INS) && xmin == xmax) ||
-				((action == ACT_TBL || action == ACT_GR) && xmin == xmax && type != 1)) {
-				while ((ch = getchar()) != '\n');
-				printf("Ошибка: некорректные границы или шаг.\n");
-				continue;
-			}
-			while ((ch = getchar()) != '\n');
-			steps = (xmax - xmin) / dx + EPS;
-			if (steps < 0.0)
-				total = 0;
-			else if (steps >= MAX_POINTS)
-				total = MAX_POINTS + 1;
-			else
-				total = (int)steps + 1;
-			if ((action == ACT_INS && total > MAX_POINTS - INSERT_EXTRA) ||
-				(action != ACT_INS && total > MAX_POINTS)) {
-				printf("Ошибка: слишком много точек.\n");
-				continue;
-			}
-		}
+        res = scanf("%d", &action);
+        if (res != 1)
+            break;
 
-		switch (action) {
-		case ACT_PT: /* расчёт значения в одной точке */
-			printf("Введите x: ");
-			if (scanf("%lf", &x) != 1) {
-				while ((ch = getchar()) != '\n');
-				printf("Ошибка.\n");
-				break;
-			}
-			while ((ch = getchar()) != '\n');
-			st = calc_func(pf, x, &y);
-			if (st == STATUS_UNDEF)
-				printf("%s не определена в x = %g\n", pname, x);
-			else if (st == STATUS_OVF)
-				printf("Переполнение %s при x = %g\n", pname, x);
-			else
-				printf("%s = %.6f при x = %g\n", pname, y, x);
-			break;
+        // Ввод границ промежутка и расчёт количества точек с учётом типа скобок
+        if (action == 2 || action == 3 || action == 7 || action == 8) {
+            type = 1;
+            if (action == 2 || action == 3) {
+                printf("Тип промежутка (1: [a;b], 2: (a;b), 3: [a;b), 4: (a;b]): ");
+                res = scanf("%d", &type);
+                if (res != 1 || type < 1 || type > 4) {
+                    printf("Ошибка типа промежутка.\n");
+                    continue;
+                }
+            }
 
-		case ACT_TBL:
-		case ACT_GR: /* построение таблицы или графика на промежутке */
-			first_idx = (type == 2 || type == 4) ? 1 : 0;
-			last_idx = total - 1;
-			if ((type == 2 || type == 3) &&
-				fabs(xmin + (total - 1) * dx - xmax) < dx * END_EPS)
-				last_idx = total - 2;
-			if (first_idx > last_idx) {
-				printf("Нет точек на промежутке.\n");
-				break;
-			}
-			if (action == ACT_TBL) {
-				ppts = (point_t*)malloc((last_idx - first_idx + 1) * sizeof(point_t));
-				if (!ppts) {
-					printf("Ошибка выделения памяти.\n");
-					break;
-				}
-				k = 0;
-				for (i = first_idx; i <= last_idx; i++) {
-					ppts[k].x = xmin + i * dx;
-					st = calc_func(pf, ppts[k].x, &ppts[k].y);
-					ppts[k].status = st;
-					k++;
-				}
-				printf("\nТаблица значений %s\n", pname);
-				ptable = ppts;
-				n_to_print = k;
-				need_print = 1;
-			}
-			else
-				print_graph(pf, pname, xmin, xmax, dx, type);
-			break;
+            printf("Введите xmin, xmax и dx: ");
+            res = scanf("%lf %lf %lf", &xmin, &xmax, &dx);
+            if (res != 3 || dx <= 0.0 || xmin > xmax || (xmin == xmax && type != 1)) {
+                printf("Ошибка границ или шага.\n");
+                continue;
+            }
 
-		case ACT_ARR: /* расчёт по набору аргументов с клавиатуры */
-			printf("Сколько аргументов (1..%d)? ", MAX_POINTS);
-			if (scanf("%d", &m) != 1 || m <= 0 || m > MAX_POINTS) {
-				while ((ch = getchar()) != '\n');
-				printf("Ошибка.\n");
-				break;
-			}
-			while ((ch = getchar()) != '\n');
-			ppts = (point_t*)malloc(m * sizeof(point_t));
-			if (!ppts) {
-				printf("Ошибка выделения памяти.\n");
-				break;
-			}
-			for (k = 0; k < m; k++) {
-				printf("Введите x[%d]: ", k + 1);
-				if (scanf("%lf", &ppts[k].x) != 1) {
-					while ((ch = getchar()) != '\n');
-					printf("Ошибка, повторите.\n");
-					k--;
-					continue;
-				}
-				while ((ch = getchar()) != '\n');
-				st = calc_func(pf, ppts[k].x, &ppts[k].y);
-				ppts[k].status = st;
-			}
-			printf("\nТаблица для введённого набора\n");
-			ptable = ppts;
-			n_to_print = m;
-			need_print = 1;
-			break;
+            // Сначала исключаем выколотые границы, затем проверяем лимит MAX_POINTS
+            count = (int)floor((xmax - xmin) / dx + EPS) + 1;
+            first = (type == 2 || type == 4) ? 1 : 0;
+            last = count - 1;
+            if ((type == 2 || type == 3) && fabs(xmin + last * dx - xmax) < END_EPS)
+                last--;
+            n = last - first + 1;
 
-		case ACT_TEN: /* расчёт десяти значений от xmin с шагом dx */
-			printf("Введите xmin и dx: ");
-			if (scanf("%lf %lf", &xmin, &dx) != 2 || dx <= 0.0) {
-				while ((ch = getchar()) != '\n');
-				printf("Ошибка.\n");
-				break;
-			}
-			while ((ch = getchar()) != '\n');
-			ppts = (point_t*)malloc(TEN_POINTS * sizeof(point_t));
-			if (!ppts) {
-				printf("Ошибка выделения памяти.\n");
-				break;
-			}
-			cnt_def = 0;
-			cnt_ovf = 0;
-			ylo = 0.0;
-			yhi = 0.0;
-			for (k = 0; k < TEN_POINTS; k++) {
-				ppts[k].x = xmin + k * dx;
-				st = calc_func(pf, ppts[k].x, &ppts[k].y);
-				ppts[k].status = st;
-				if (st == STATUS_OK) {
-					if (cnt_def == 0) {
-						ylo = ppts[k].y;
-						yhi = ppts[k].y;
-					}
-					else {
-						if (ppts[k].y < ylo) ylo = ppts[k].y;
-						if (ppts[k].y > yhi) yhi = ppts[k].y;
-					}
-					cnt_def++;
-				}
-				else if (st == STATUS_OVF)
-					cnt_ovf++;
-			}
-			printf("\nДесять значений %s от %g с шагом %g\n", pname, xmin, dx);
-			ptable = ppts;
-			n_to_print = TEN_POINTS;
-			need_print = 1;
-			break;
+            if (n <= 0) {
+                printf("Нет точек на промежутке.\n");
+                continue;
+            }
+            if ((action == 8 && n > MAX_POINTS - 2) ||
+                (action != 8 && n > MAX_POINTS)) {
+                printf("Ошибка: слишком много точек.\n");
+                continue;
+            }
+        }
 
-		case ACT_RND: /* генерация и расчёт N случайных аргументов */
-			printf("Введите xmin, xmax и N: ");
-			if (scanf("%lf %lf %d", &xmin, &xmax, &nn) != 3 ||
-				xmin >= xmax || nn <= 0 || nn > MAX_POINTS) {
-				while ((ch = getchar()) != '\n');
-				printf("Ошибка.\n");
-				break;
-			}
-			while ((ch = getchar()) != '\n');
-			ppts = (point_t*)malloc(nn * sizeof(point_t));
-			if (!ppts) {
-				printf("Ошибка выделения памяти.\n");
-				break;
-			}
-			for (k = 0; k < nn; k++) {
-				ppts[k].x = xmin + (xmax - xmin) * ((double)rand() / RAND_SCALE);
-				st = calc_func(pf, ppts[k].x, &ppts[k].y);
-				ppts[k].status = st;
-			}
-			printf("\nТаблица для %d случайных аргументов\n", nn);
-			ptable = ppts;
-			n_to_print = nn;
-			need_print = 1;
-			break;
-		case ACT_SRT: /* заполнение и сортировка таблицы значений */
-			printf("Вид сортировки (a - по возрастанию, d - по убыванию): ");
-			if (scanf(" %c", &sort_c) != 1 ||
-				(sort_c != 'a' && sort_c != 'A' && sort_c != 'd' && sort_c != 'D')) {
-				while ((ch = getchar()) != '\n');
-				printf("Ошибка.\n");
-				break;
-			}
-			while ((ch = getchar()) != '\n');
-			psorted = (point_t*)malloc(total * sizeof(point_t));
-			if (!psorted) {
-				printf("Ошибка выделения памяти.\n");
-				break;
-			}
-			n = table_func(pf, xmin, xmax, dx, psorted, total);
-			sort_func(psorted, n, sort_c);
-			printf("\nОтсортированная таблица (%s)\n",
-				(sort_c == 'a' || sort_c == 'A') ? "по возрастанию" : "по убыванию");
-			ptable = psorted;
-			n_to_print = n;
-			need_print = 1;
-			break;
+        switch (action) {
+        case 1: // расчёт значения функции в одной заданной точке
+            printf("Введите x: ");
+            res = scanf("%lf", &x);
+            if (res != 1)
+                break;
+            st = calc_func(pf, x, &y);
+            if (st == 1)
+                printf("Не определена при x = %g\n", x);
+            else if (st == 2)
+                printf("Переполнение при x = %g\n", x);
+            else
+                printf("%s = %.6f\n", pname, y);
+            break;
 
+        case 2:
+        case 3: // построение таблицы значений или текстового графика
+            pts = (point_t*)malloc(n * sizeof(point_t));
+            if (!pts)
+                break;
+            for (i = 0; i < n; i++) {
+                pts[i].x = xmin + (first + i) * dx;
+                pts[i].status = calc_func(pf, pts[i].x, &pts[i].y);
+            }
+            if (action == 2)
+                print_table(pts, n, pname);
+            else
+                print_graph(pts, n, pname);
+            free(pts);
+            break;
 
-		case ACT_INS: /* вставка двух элементов относительно максимума */
-			ppts = (point_t*)malloc(total * sizeof(point_t));
-			if (!ppts) {
-				printf("Ошибка выделения памяти.\n");
-				break;
-			}
-			n = table_func(pf, xmin, xmax, dx, ppts, total);
-			if (n == 0) {
-				printf("Нет точек.\n");
-				break;
-			}
-			printf("Введите x (после максимума): ");
-			if (scanf("%lf", &x) != 1) {
-				while ((ch = getchar()) != '\n');
-				printf("Ошибка.\n");
-				break;
-			}
-			while ((ch = getchar()) != '\n');
-			after.x = x;
-			st = calc_func(pf, x, &after.y);
-			after.status = st;
-			printf("Введите x (перед максимумом): ");
-			if (scanf("%lf", &x) != 1) {
-				while ((ch = getchar()) != '\n');
-				printf("Ошибка.\n");
-				break;
-			}
-			while ((ch = getchar()) != '\n');
-			before.x = x;
-			st = calc_func(pf, x, &before.y);
-			before.status = st;
-			ptable = (point_t*)realloc(ppts, (n + INSERT_EXTRA) * sizeof(point_t));
-			if (!ptable) {
-				printf("Ошибка расширения памяти.\n");
-				break;
-			}
-			ppts = ptable;
-			insert_at(ppts, &n, before, after);
-			printf("\nТаблица после вставки\n");
-			ptable = ppts;
-			n_to_print = n;
-			need_print = 1;
-			break;
+        case 4: // расчёт значений для произвольного набора аргументов
+            printf("Сколько точек (1..%d)? ", MAX_POINTS);
+            res = scanf("%d", &n);
+            if (res != 1 || n <= 0 || n > MAX_POINTS)
+                break;
+            pts = (point_t*)malloc(n * sizeof(point_t));
+            if (!pts)
+                break;
+            for (i = 0; i < n; i++) {
+                printf("x[%d] = ", i + 1);
+                res = scanf("%lf", &pts[i].x);
+                if (res != 1)
+                    break;
+                pts[i].status = calc_func(pf, pts[i].x, &pts[i].y);
+            }
+            if (i == n)
+                print_table(pts, n, pname);
+            free(pts);
+            break;
 
-		default: /* обработка неверного пункта меню */
-			printf("Нет такого пункта.\n");
-			break;
-		}
+        case 5: // расчёт десяти значений от xmin с шагом dx
+            printf("Введите xmin и dx: ");
+            res = scanf("%lf %lf", &xmin, &dx);
+            if (res != 2 || dx <= 0.0)
+                break;
+            pts = (point_t*)malloc(TEN_POINTS * sizeof(point_t));
+            if (!pts)
+                break;
+            for (i = 0; i < TEN_POINTS; i++) {
+                pts[i].x = xmin + i * dx;
+                pts[i].status = calc_func(pf, pts[i].x, &pts[i].y);
+            }
+            print_table(pts, TEN_POINTS, pname);
+            free(pts);
+            break;
 
-		if (need_print) {
-			printf(".------------.-----------------.\n");
-			printf("|     %-6s |      %-10s |\n", "x", pname);
-			printf(".------------.-----------------.\n");
-			for (i = 0; i < n_to_print; i++) {
-				if (ptable[i].status == STATUS_UNDEF)
-					printf("| %10.4f | %15s |\n", ptable[i].x, "не определена");
-				else if (ptable[i].status == STATUS_OVF)
-					printf("| %10.4f | %15s |\n", ptable[i].x, "переполнение");
-				else
-					printf("| %10.4f | %15.6f |\n", ptable[i].x, ptable[i].y);
-			}
-			printf(".------------.-----------------.\n");
-			if (action == ACT_TEN) {
-				printf("определено: %d, переполнено: %d", cnt_def, cnt_ovf);
-				if (cnt_def > 0)
-					printf(", y_min = %.6f, y_max = %.6f", ylo, yhi);
-				printf("\n");
-			}
-			else if (action == ACT_SRT && n < total) {
-				printf("Внимание: %d точек не вошли.\n", total - n);
-			}
-		}
-		if (ppts) free(ppts);
-		if (psorted) free(psorted);
-	} while (choice != 0);
+        case 6: // генерация и расчёт N случайных аргументов на [xmin; xmax]
+            printf("Введите xmin, xmax и N: ");
+            res = scanf("%lf %lf %d", &xmin, &xmax, &n);
+            if (res != 3 || xmin >= xmax || n <= 0 || n > MAX_POINTS)
+                break;
+            pts = (point_t*)malloc(n * sizeof(point_t));
+            if (!pts)
+                break;
+            for (i = 0; i < n; i++) {
+                pts[i].x = xmin + (xmax - xmin) * ((double)rand() / RAND_MAX);
+                pts[i].status = calc_func(pf, pts[i].x, &pts[i].y);
+            }
+            print_table(pts, n, pname);
+            free(pts);
+            break;
 
-	return 0;
+        case 7: // сортировка допустимых значений таблицы по y
+            printf("Сортировка (a - по возрастанию, d - по убыванию): ");
+            res = scanf(" %c", &sort_c);
+            if (res != 1)
+                break;
+            pts = (point_t*)malloc(n * sizeof(point_t));
+            if (!pts)
+                break;
+            count = 0;
+            for (i = 0; i < n; i++) {
+                x = xmin + (first + i) * dx;
+                if (calc_func(pf, x, &y) == 0) {
+                    pts[count].x = x;
+                    pts[count].y = y;
+                    pts[count].status = 0;
+                    count++;
+                }
+            }
+            sort_func(pts, count, sort_c);
+            print_table(pts, count, pname);
+            free(pts);
+            break;
+
+        case 8: // вставка двух элементов до и после максимума по y
+            pts = (point_t*)malloc((n + 2) * sizeof(point_t));
+            if (!pts)
+                break;
+            count = 0;
+            for (i = 0; i < n; i++) {
+                x = xmin + (first + i) * dx;
+                if (calc_func(pf, x, &y) == 0) {
+                    pts[count].x = x;
+                    pts[count].y = y;
+                    pts[count].status = 0;
+                    count++;
+                }
+            }
+            printf("Введите x (после максимума): ");
+            res = scanf("%lf", &after.x);
+            if (res != 1) {
+                free(pts);
+                break;
+            }
+            after.status = calc_func(pf, after.x, &after.y);
+
+            printf("Введите x (перед максимумом): ");
+            res = scanf("%lf", &before.x);
+            if (res != 1) {
+                free(pts);
+                break;
+            }
+            before.status = calc_func(pf, before.x, &before.y);
+
+            count = insert_at(pts, count, before, after);
+            print_table(pts, count, pname);
+            free(pts);
+            break;
+
+        default: // обработка несуществующего пункта меню
+            printf("Нет такого пункта.\n");
+        }
+    }
+
+    return 0;
 }
 
-/*
- * Вычисляет Y(x) = ln(x^2) - x + 4.
- * x - аргумент.
- * Возвращает значение функции.
- */
+// Вычисляет значение функции Y(x) = ln(x^2) - x + 4.
+// x - значение аргумента функции.
+// Возвращает вычисленное значение Y(x).
 double func_y(double x) {
-	return log(x * x) - x + Y_OFFSET;
+    return log(x * x) - x + 4.0;
 }
-
-/*
- * Вычисляет кусочную V(x): |x| при |x| > 1, 1 + x при x <= -1, sin(x) иначе.
- * x - аргумент.
- * Возвращает значение функции.
- */
+// Вычисляет значение кусочной функции V(x)
+// x - значение аргумента функции.
+// Возвращает вычисленное значение V(x)
 double func_v(double x) {
-	if (fabs(x) > V_BOUND)
-		return fabs(x);
-	else if (x <= -V_BOUND)
-		return V_BOUND + x;
-	else
-		return sin(x);
+    if (fabs(x) > 1.0)
+        return fabs(x);
+    if (x <= -1.0)
+        return 1.0 + x;
+    return sin(x);
 }
-
-/*
- * Проверяет область определения и переполнение.
- * pf - функция, x - аргумент, presult - для значения.
- * Возвращает 0 - ok, 1 - не определена, 2 - переполнение.
- */
+// Вычисляет значение выбранной функции с проверкой ОДЗ и переполнения.
+// pf - указатель на вычисляемую функцию;
+// x - значение аргумента;
+// presult - указатель для записи результата вычисления.
+// Возвращает 0 при успехе, 1 если вне ОДЗ, 2 при переполнении.
 int calc_func(math_func pf, double x, double* presult) {
-	double val;
-	if (pf == func_y && fabs(x) <= EPS)
-		return STATUS_UNDEF;
-	val = pf(x);
-	if (!isfinite(val))
-		return STATUS_OVF;
-	*presult = val;
-	return STATUS_OK;
+    double val; // промежуточное значение функции
+    if (pf == func_y && fabs(x) <= EPS)
+        return 1;
+    val = pf(x);
+    if (!isfinite(val))
+        return 2;
+    *presult = val;
+    return 0;
 }
-
-/*
- * Заполняет массив точками на [xmin; xmax] с шагом dx.
- * pf - функция, xmin/xmax - границы, dx - шаг,
- * parr - массив, max_n - максимум точек.
- * Возвращает число заполненных точек.
- */
-int table_func(math_func pf, double xmin, double xmax, double dx,
-	point_t* parr, int max_n) {
-	int total, i, k, st;
-	double x, y, steps;
-	steps = (xmax - xmin) / dx + EPS;
-	if (steps < 0.0)
-		return 0;
-	total = (steps >= max_n) ? max_n : (int)steps + 1;
-	if (total > max_n)
-		total = max_n;
-	k = 0;
-	for (i = 0; i < total; i++) {
-		x = xmin + i * dx;
-		st = calc_func(pf, x, &y);
-		if (st == STATUS_OK) {
-			parr[k].x = x;
-			parr[k].y = y;
-			parr[k].status = STATUS_OK;
-			k++;
-		}
-	}
-	return k;
-}
-
-/*
- * Сортирует точки пузырьком по y.
- * parr - массив, n - количество, c - направление (a/A - вверх).
- */
+// Сортирует массив точек методом пузырька по полю y
+// parr - указатель на массив структур point_t;
+// n - количество элементов в массиве;
+// c - направление сортировки ('a'/'A' - по возрастанию, 'd'/'D' - по убыванию).
 void sort_func(point_t* parr, int n, char c) {
-	int asc, i, j, need_swap;
-	point_t tmp;
-	if (n <= 1)
-		return;
-	asc = (c == 'a' || c == 'A');
-	for (i = 0; i < n - 1; i++) {
-		for (j = 0; j < n - i - 1; j++) {
-			need_swap = asc ? (parr[j].y > parr[j + 1].y)
-				: (parr[j].y < parr[j + 1].y);
-			if (need_swap) {
-				tmp = parr[j];
-				parr[j] = parr[j + 1];
-				parr[j + 1] = tmp;
-			}
-		}
-	}
+    int i, j;
+    point_t tmp; // временная переменная для обмена элементов
+    for (i = 0; i < n - 1; i++) {
+        for (j = 0; j < n - i - 1; j++) {
+            if (((c == 'a' || c == 'A') && parr[j].y > parr[j + 1].y) ||
+                ((c == 'd' || c == 'D') && parr[j].y < parr[j + 1].y)) {
+                tmp = parr[j];
+                parr[j] = parr[j + 1];
+                parr[j + 1] = tmp;
+            }
+        }
+    }
 }
-
-/*
- * Находит максимум по y, вставляет after после него и before перед ним.
- * parr - массив, pn - количество (увеличивается на 2),
- * before/after - вставляемые элементы.
- */
-void insert_at(point_t* parr, int* pn, point_t before, point_t after) {
-	int i, idx_max;
-	if (*pn <= 0)
-		return;
-	idx_max = 0;
-	for (i = 1; i < *pn; i++)
-		if (parr[i].y > parr[idx_max].y)
-			idx_max = i;
-	for (i = *pn; i > idx_max + 1; i--)
-		parr[i] = parr[i - 1];
-	parr[idx_max + 1] = after;
-	(*pn)++;
-	for (i = *pn; i > idx_max; i--)
-		parr[i] = parr[i - 1];
-	parr[idx_max] = before;
-	(*pn)++;
+// Находит максимальный элемент по y и вставляет after после него, а before перед ним.
+// parr - указатель на массив точек (выделен с запасом на 2 элемента);
+// n - текущее количество элементов в массиве;
+// before - элемент для вставки перед максимумом;
+// after - элемент для вставки после максимума.
+// Возвращает новый размер массива (n + 2) или исходный n, если массив пуст.
+int insert_at(point_t* parr, int n, point_t before, point_t after) {
+    int i;
+    int idx_max = 0; // индекс элемента с максимальным значением y
+    if (n <= 0)
+        return n;
+    // 1. Поиск индекса максимального элемента по значению y
+    for (i = 1; i < n; i++) {
+        if (parr[i].y > parr[idx_max].y)
+            idx_max = i;
+    }
+    // 2. Сдвиг хвоста массива вправо и вставка элемента after после максимума
+    for (i = n; i > idx_max + 1; i--)
+        parr[i] = parr[i - 1];
+    parr[idx_max + 1] = after;
+    n++;
+    // 3. Сдвиг элементов вправо и вставка элемента before перед максимумом
+    for (i = n; i > idx_max; i--)
+        parr[i] = parr[i - 1];
+    parr[idx_max] = before;
+    n++;
+    return n;
 }
-
-/*
- * Строит график функции символами '*' с осью '|' в y = 0.
- * pf - функция, pname - имя, xmin/xmax - границы, dx - шаг,
- * type - тип промежутка (1..4).
- */
-void print_graph(math_func pf, const char* pname, double xmin, double xmax,
-	double dx, int type) {
-	int i, first_idx, last_idx, total, has_val, axis_col, point_col, col;
-	double steps, x, y, ymin, ymax, yr, sc;
-
-	steps = (xmax - xmin) / dx + EPS;
-	if (steps < 0.0)
-		total = 0;
-	else if (steps >= MAX_POINTS)
-		total = MAX_POINTS + 1;
-	else
-		total = (int)steps + 1;
-	if (total > MAX_POINTS) {
-		printf("Слишком много точек.\n");
-		return;
-	}
-	first_idx = (type == 2 || type == 4) ? 1 : 0;
-	last_idx = total - 1;
-	if ((type == 2 || type == 3) &&
-		fabs(xmin + (total - 1) * dx - xmax) < dx * END_EPS)
-		last_idx = total - 2;
-	if (first_idx > last_idx) {
-		printf("Нет точек на промежутке.\n");
-		return;
-	}
-	has_val = 0;
-	ymin = 0.0;
-	ymax = 0.0;
-	for (i = first_idx; i <= last_idx; i++) {
-		x = xmin + i * dx;
-		if (calc_func(pf, x, &y) == STATUS_OK) {
-			if (!has_val) {
-				ymin = y;
-				ymax = y;
-				has_val = 1;
-			}
-			else {
-				if (y < ymin) ymin = y;
-				if (y > ymax) ymax = y;
-			}
-		}
-	}
-	if (!has_val) {
-		printf("Функцию нельзя вычислить.\n");
-		return;
-	}
-	yr = ymax - ymin;
-	sc = (double)(GRAPH_WIDTH - 1);
-	if (ymin <= 0.0 && ymax >= 0.0) {
-		axis_col = (fabs(yr) < EPS) ? GRAPH_WIDTH / 2
-			: (int)(-ymin / yr * sc + ROUND_ADD);
-		if (axis_col < 0) axis_col = 0;
-		else if (axis_col >= GRAPH_WIDTH) axis_col = GRAPH_WIDTH - 1;
-	}
-	else {
-		axis_col = -1;
-	}
-	printf("\nГрафик %s (y от %.4f до %.4f, '|' - ось y = 0)\n\n",
-		pname, ymin, ymax);
-	for (i = first_idx; i <= last_idx; i++) {
-		x = xmin + i * dx;
-		if (calc_func(pf, x, &y) == STATUS_OK) {
-			point_col = (fabs(yr) < EPS) ? GRAPH_WIDTH / 2
-				: (int)((y - ymin) / yr * sc + ROUND_ADD);
-			if (point_col < 0) point_col = 0;
-			else if (point_col >= GRAPH_WIDTH) point_col = GRAPH_WIDTH - 1;
-		}
-		else {
-			point_col = -1;
-		}
-		printf("%10.4f :", x);
-		for (col = 0; col < GRAPH_WIDTH; col++) {
-			if (col == point_col) putchar('*');
-			else if (col == axis_col) putchar('|');
-			else putchar(' ');
-		}
-		putchar('\n');
-	}
+// Выводит таблицу значений аргумента и функции в консоль.
+// parr - указатель на массив вычисленных точек;
+// n - количество точек для вывода;
+// pname - строковое название функции для заголовка таблицы.
+void print_table(point_t* parr, int n, char* pname) {
+    int i;
+    printf(".------------.-----------------.\n");
+    printf("|     %-6s |      %-10s |\n", "x", pname);
+    printf(".------------.-----------------.\n");
+    for (i = 0; i < n; i++) {
+        if (parr[i].status == 1)
+            printf("| %10.4f | %15s |\n", parr[i].x, "не определена");
+        else if (parr[i].status == 2)
+            printf("| %10.4f | %15s |\n", parr[i].x, "переполнение");
+        else
+            printf("| %10.4f | %15.6f |\n", parr[i].x, parr[i].y);
+    }
+    printf(".------------.-----------------.\n");
+}
+// Строит текстовый график функции символами звёздочки с осью при y = 0.
+// parr - указатель на массив вычисленных точек;
+// n - количество точек;
+// pname - строковое название функции для заголовка графика.
+void print_graph(point_t* parr, int n, char* pname) {
+    int i, col;
+    int axis_col = -1; // позиция столбца оси y = 0 (-1 если ось вне диапазона)
+    int point_col;     // позиция столбца текущей точки графика
+    int ok = 0;        // флаг наличия хотя бы одной допустимой точки.
+    double ymin = 0.0; // минимальное значение y на промежутке
+    double ymax = 0.0; // максимальное значение y на промежутке.
+    double yr;         // размах значений (ymax - ymin)
+    // 1. Поиск минимального и максимального значений y среди допустимых точек
+    for (i = 0; i < n; i++) {
+        if (parr[i].status == 0) {
+            if (!ok || parr[i].y < ymin)
+                ymin = parr[i].y;
+            if (!ok || parr[i].y > ymax)
+                ymax = parr[i].y;
+            ok = 1;
+        }
+    }
+    if (!ok) {
+        printf("Нет точек для графика.\n");
+        return;
+    }
+    // 2. Расчёт масштаба и столбца для оси y = 0
+    yr = ymax - ymin;
+    if (ymin <= 0.0 && ymax >= 0.0 && yr > EPS)
+        axis_col = (int)(-ymin / yr * (GRAPH_WIDTH - 1) + 0.5);
+    // 3. Построчная отрисовка графика (ось X направлена вниз, ось Y - вправо)
+    printf("\nГрафик %s (y от %.4f до %.4f)\n", pname, ymin, ymax);
+    for (i = 0; i < n; i++) {
+        point_col = -1;
+        if (parr[i].status == 0) {
+            // Перевод значения y в номер столбца от 0 до GRAPH_WIDTH - 1
+            point_col = (yr < EPS) ? GRAPH_WIDTH / 2
+                : (int)((parr[i].y - ymin) / yr * (GRAPH_WIDTH - 1) + 0.5);
+        }
+        printf("%10.4f :", parr[i].x);
+        for (col = 0; col < GRAPH_WIDTH; col++) {
+            if (col == point_col)
+                putchar('*');
+            else if (col == axis_col)
+                putchar('|');
+            else
+                putchar(' ');
+        }
+        putchar('\n');
+    }
 }
