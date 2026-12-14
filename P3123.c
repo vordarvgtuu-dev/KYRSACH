@@ -54,6 +54,7 @@ int main() {
     printf("Указывать дробные числа через точку, например: 0.5\n");
 
     while (1) {
+        pts = NULL; // обнуление указателя перед новым проходом цикла
         // Выбор исследуемой функции
         printf("\n1 - Y(x) = ln(x^2) - x + 4\n");
         printf("2 - V(x) = { |x|,    если |x| > 1;\n");
@@ -153,7 +154,6 @@ int main() {
                 print_table(pts, n, pname);
             else
                 print_graph(pts, n, pname);
-            free(pts);
             break;
 
         case 4: // расчёт значений для произвольного набора аргументов
@@ -173,7 +173,6 @@ int main() {
             }
             if (i == n)
                 print_table(pts, n, pname);
-            free(pts);
             break;
 
         case 5: // расчёт десяти значений от xmin с шагом dx
@@ -189,7 +188,6 @@ int main() {
                 pts[i].status = calc_func(pf, pts[i].x, &pts[i].y);
             }
             print_table(pts, TEN_POINTS, pname);
-            free(pts);
             break;
 
         case 6: // генерация и расчёт N случайных аргументов на [xmin; xmax]
@@ -205,7 +203,6 @@ int main() {
                 pts[i].status = calc_func(pf, pts[i].x, &pts[i].y);
             }
             print_table(pts, n, pname);
-            free(pts);
             break;
 
         case 7: // сортировка допустимых значений таблицы по y
@@ -228,7 +225,6 @@ int main() {
             }
             sort_func(pts, count, sort_c);
             print_table(pts, count, pname);
-            free(pts);
             break;
 
         case 8: // вставка двух элементов до и после максимума по y
@@ -248,7 +244,6 @@ int main() {
             printf("Введите x (после максимума): ");
             res = scanf("%lf", &after.x);
             if (res != 1) {
-                free(pts);
                 break;
             }
             after.status = calc_func(pf, after.x, &after.y);
@@ -256,19 +251,19 @@ int main() {
             printf("Введите x (перед максимумом): ");
             res = scanf("%lf", &before.x);
             if (res != 1) {
-                free(pts);
                 break;
             }
             before.status = calc_func(pf, before.x, &before.y);
 
             count = insert_at(pts, count, before, after);
             print_table(pts, count, pname);
-            free(pts);
             break;
 
         default: // обработка несуществующего пункта меню
             printf("Нет такого пункта.\n");
         }
+        //Освобождение памяти
+        free(pts);
     }
 
     return 0;
